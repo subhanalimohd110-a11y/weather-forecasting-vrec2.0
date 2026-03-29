@@ -1,0 +1,256 @@
+!DOCTYPE html>
+<html>
+<head>
+    <title>Weather forecasting</title>
+
+    <style>
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(270deg, #141E30, #243B55);
+            background-size: 400% 400%;
+            animation: gradientBG 10s ease infinite;
+            color: white;
+            transition: 0.5s;
+        }
+
+        @keyframes gradientBG {
+            0% {background-position: 0% 50%;}
+            50% {background-position: 100% 50%;}
+            100% {background-position: 0% 50%;}
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: auto;
+            margin-top: 40px;
+            padding: 20px;
+            text-align: center;
+            background: rgba(255,255,255,0.05);
+            border-radius: 20px;
+            backdrop-filter: blur(20px);
+        }
+
+        .search-box {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        input, select {
+            padding: 12px;
+            border-radius: 25px;
+            border: none;
+            outline: none;
+        }
+
+        button {
+            padding: 12px 18px;
+            border-radius: 25px;
+            border: none;
+            background: orange;
+            color: white;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #ff9800;
+        }
+
+        .forecast {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        .card {
+            margin: 10px;
+            padding: 15px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 15px;
+        }
+
+        .rain { background: url('https://i.imgur.com/6Z9YV3E.gif'); background-size: cover; }
+        .clouds { background: linear-gradient(#757f9a,#d7dde8); }
+        .clear { background: linear-gradient(#4facfe,#00f2fe); }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <div id="welcomeBox">
+        <h2>👋 Welcome</h2>
+        <p>Select country and choose option</p>
+
+        <select id="welcomeCountry">
+            <option value="">🌍 Select Country</option>
+            <option value="IN">India</option>
+            <option value="US">USA</option>
+            <option value="GB">UK</option>
+            <option value="ALL">All Countries</option>
+        </select><br><br>
+
+        <button onclick="useWelcomeSearch()">🔍 Search City</button>
+        <button onclick="getLocationWeather()">📍 Location</button>
+        <button onclick="startVoice()">🎤 Speak</button>
+    </div>
+
+    <h1>⛅ Weather forecasting</h1>
+
+    <div class="search-box">
+        <input type="text" id="city" placeholder="Enter city">
+
+        <select id="country">
+            <option value="">🌍 Country</option>
+            <option value="IN">India</option>
+            <option value="US">USA</option>
+            <option value="GB">UK</option>
+            <option value="CA">Canada</option>
+        </select>
+
+        <button onclick="getWeather()">Search</button>
+        <button onclick="getLocationWeather()">📍</button>
+        <button onclick="startVoice()">🎤</button>
+    </div>
+
+    <div id="current"></div>
+    <canvas id="chart"></canvas>
+    <div class="forecast" id="forecast"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+const APIkey = "5d7ddb05af9a524454de80781928d1d3";
+let chart;
+
+// 🔊 Speak
+function speakWeather(text) {
+    if (!window.speechSynthesis) return;
+
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "en-IN";
+
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(speech);
+}
+
+// 🎤 Voice input
+function startVoice() {
+    if (!('webkitSpeechRecognition' in window)) {
+        alert("Voice not supported in this browser");
+        return;
+    }
+
+    const recognition = new webkitSpeechRecognition();
+    recognition.lang = "en-IN";
+    recognition.start();
+
+    speakWeather("Speak city name");
+
+    recognition.onresult = (event) => {
+        let city = event.results[0][0].transcript;
+        document.getElementById("city").value = city;
+        fetchWeather(city);
+    };
+
+    recognition.onerror = () => alert("Voice error, try again");
+}
+
+// 👋 Welcome
+function useWelcomeSearch() {
+    let country = document.getElementById("welcomeCountry").value;
+
+    if (country === "ALL") country = "";
+
+    document.getElementById("country").value = country;
+    document.getElementById("city").focus();
+}
+
+// 📍 Location
+function getLocationWeather() {
+    navigator.geolocation.getCurrentPosition(
+        pos => fetchWeather(`${pos.coords.latitude},${pos.coords.longitude}`, true),
+        () => alert("Location denied")
+    );
+}
+
+// 🔍 Search
+function getWeather() {
+    let city = document.getElementById("city").value;
+    let country = document.getElementById("country").value;
+
+    if (!city) {
+        speakWeather("Please enter city");
+        return alert("Enter city");
+    }
+
+    let query = country ? `${city},${country}` : city;
+    fetchWeather(query);
+}
+
+// 🌦️ Weather
+async function fetchWeather(query, isCoords=false) {
+
+    document.getElementById("welcomeBox").style.display = "none";
+
+    try {
+        let url = isCoords
+            ? `https://api.openweathermap.org/data/2.5/weather?lat=${query.split(',')[0]}&lon=${query.split(',')[1]}&appid=${APIkey}&units=metric`
+            : `https://api.openweathermap.org/data/2.5/weather?q=${query}&appid=${APIkey}&units=metric`;
+
+        let res = await fetch(url);
+        let data = await res.json();
+
+        if (data.cod != 200) throw new Error();
+
+        document.getElementById("current").innerHTML = `
+            <h2>${data.name}</h2>
+            <h3>${data.main.temp}°C</h3>
+            <p>${data.weather[0].description}</p>
+        `;
+
+        speakWeather(`Weather in ${data.name} is ${data.weather[0].description} and temperature is ${data.main.temp} degree Celsius`);
+
+        document.body.className = "";
+        let condition = data.weather[0].main.toLowerCase();
+
+        if (condition.includes("rain")) document.body.classList.add("rain");
+        else if (condition.includes("cloud")) document.body.classList.add("clouds");
+        else document.body.classList.add("clear");
+
+        let hour = new Date().getHours();
+        document.body.style.filter = (hour > 18 || hour < 6) ? "brightness(0.7)" : "brightness(1)";
+
+        if (chart) chart.destroy();
+
+        chart = new Chart(document.getElementById("chart"), {
+            type: 'line',
+            data: {
+                labels: ["Now"],
+                datasets: [{
+                    label: "Temperature",
+                    data: [data.main.temp]
+                }]
+            }
+        });
+
+    } catch {
+        speakWeather("City not found");
+        alert("City not found");
+    }
+}
+
+// 🔊 Welcome voice
+window.onload = () => {
+    setTimeout(() => {
+        speakWeather("Welcome. Select country or speak city name.");
+    }, 1000);
+};
+</script>
+
+</body>
+</html>
